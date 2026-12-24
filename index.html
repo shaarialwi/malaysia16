@@ -4,7 +4,15 @@
 </style>
 <header><div><span>🇲🇾 Malaysia<em>16</em></span><small>DEWAN RAKYAT  /  222 KERUSI</small></div></header>
 <main><div class="row"><h1 id="heading"></h1><nav><button onclick="mode(14)">PRU14 · 2018</button><button onclick="mode(15)">PRU15 · 2022</button><button id="sim" onclick="mode(16)">Simulasi PRU16</button></nav></div>
-<section id="scenario" hidden><div class="row"><label>Dari <select id="src"></select></label> → <label>Ke <select id="dest"></select></label><input aria-label="Peratus peralihan" type="range" id="pct" min="0" max="100" value="10"><b id="amount"></b><div id="presets"></div></div><p id="explain"></p><b id="changes"></b></section>
+<section id="scenario" hidden><div class="row"><label>Dari <select id="src"></select></label> → <label>Ke <select id="dest"></select></label><label>Kaedah <select id="dimension"><option>Semua undi</option><option>Umur</option><option>Jantina</option><option>Kategori pemilih</option><option>Status OKU</option></select></label></div><div id="uniform"><div class="row" style="margin-top:12px">
+<input aria-label="Peratus peralihan" type="range" id="pct" min="0" max="100" value="10"><b id="amount"></b><div id="presets"></div></div></div><div id="category" hidden>
+<div class="row" style="margin:14px 0"><label>Parlimen <select id="selectSeat"></select></label><label>Daftar <select id="selectRoll"><option>2025</option><option>2022</option><option>2018</option></select></label><label>Skop <select id="scope"><option>Kerusi dipilih sahaja</option><option>Seluruh Malaysia</option></select></label></div>
+<b>Peratus undi parti asal yang beralih dalam setiap kumpulan</b>
+<div id="sliders" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));gap:8px;margin:12px 0"></div>
+<div id="setRates">Tetapkan semua <button value="10">10%</button> <button value="20">20%</button> <button value="30">30%</button> <button value="0">Set semula</button></div>
+<div id="impact" aria-live="polite" style="background:#102553;color:white;border-radius:10px;padding:14px;margin-top:12px;line-height:1.7"></div>
+</div>
+<p id="explain"></p><b id="changes"></b></section>
 <section><div class="row"><strong id="summary"></strong><small>Majoriti mudah • 112 daripada 222</small></div><div id="bar"></div><div id="legend"></div></section>
 <div id="layout"><article><div class="row"><h2>Peta Parlimen</h2><select id="region" aria-label="Zum negeri"><option value="">Seluruh Malaysia</option></select></div>
 <svg id="map" viewBox="0 0 825 280" aria-label="Peta mengikut parti pemenang"></svg><small>Klik kawasan untuk melihat undi calon. Pilih negeri untuk zum.</small></article>
@@ -13,7 +21,7 @@
 <div class="row"><div><small>PEMILIH BERDAFTAR</small><h2 id="place"></h2></div><label>Tahun daftar <select id="rollYear"><option>2025</option><option>2022</option><option>2018</option></select></label></div>
 <div id="total" style="font-size:28px;font-weight:800"></div>
 <div id="groups" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:24px;margin:18px 0"></div>
-<div id="oku"></div>
+<button id="simCat" style="background:#ffcf22;margin:6px 0" onclick="launch()">Simulasi mengikut kategori →</button><div id="oku"></div>
 <small>Sumber: <a href="https://opendata.spr.gov.my/data/daftar-pemilih-induk-2012-2025.json">Daftar Pemilih Induk SPR</a>. Angka tahunan boleh berbeza daripada daftar hari pilihan raya. Ini bilangan pemilih berdaftar, bukan jumlah yang keluar mengundi. Simulasi tidak mengubah daftar.</small>
 </section>
 <section><div class="row"><h2 id="count"></h2><input id="query" placeholder="Cari nama atau P.017" type="search"><label id="only" hidden><input type="checkbox" id="flips"> Kerusi berubah sahaja</label><select id="order" aria-label="Susunan"><option>Kod Parlimen</option><option>Majoriti terkecil</option></select></div><div id="list"></div></section>
@@ -43,7 +51,55 @@ function profile(k){
  $('groups').innerHTML=group('Umur',7,['18–20 tahun','21–30 tahun','31–45 tahun','46–59 tahun','60 tahun ke atas'],'#1552ac')+group('Jantina',12,['Lelaki','Perempuan'],'#dc2443')+group('Kategori pemilih',1,['Pengundi biasa','Tentera & pasangan','Polis & pasangan PGA','PTH luar negara'],'#edb309')
  $('oku').innerHTML='<p><b>Orang kurang upaya (OKU) · '+fmt(v[5])+' ('+(v[5]*100/v[0]).toFixed(1)+'%)</b> — Termasuk dalam jumlah pemilih di atas.</p>'
 }
-$('rollYear').onchange=()=>profile($('seat').value)
+const dimensions=[
+ [],[[7,'18–20 tahun'],[8,'21–30 tahun'],[9,'31–45 tahun'],[10,'46–59 tahun'],[11,'60 tahun ke atas']],
+ [[12,'Lelaki'],[13,'Perempuan']],[[1,'Pengundi biasa'],[2,'Tentera & pasangan'],[3,'Polis & pasangan PGA'],[4,'PTH luar negara']],[[5,'OKU'],[-1,'Selain OKU']]
+]
+const dim=()=>$('dimension').selectedIndex
+const share=(v,i)=>(i<0?v[0]-v[5]:v[i])/v[0]
+function rate(k){
+ if(!dim())return +$('pct').value
+ const v=register[$('rollYear').value][k]
+ return dimensions[dim()].reduce((n,[i])=>n+share(v,i)*Number($('rate'+i).value),0)
+}
+function controls(){
+ $('uniform').hidden=!(!dim())
+ $('category').hidden=!dim()
+ $('sliders').innerHTML=dimensions[dim()].map(([i,label])=>'<label style="display:block;padding:10px;background:white;border-radius:10px">'+label+' <b style="float:right" id="val'+i+'"></b><input style="width:100%;padding:0" type="range" min="0" max="100" value="0" aria-label="'+label+'" id="rate'+i+'"><small id="est'+i+'"></small></label>').join('')
+ draw()
+}
+function launch(){
+ const y=$('rollYear').value
+ $('dimension').selectedIndex=dim()||1
+ $('scope').selectedIndex=0
+ year=16;$('rollYear').value=y
+ if(!$('sliders').children.length)controls();mode(16);$('rollYear').value=y;draw()
+ $('scenario').scrollIntoView()
+}
+$('dimension').onchange=controls
+$('sliders').oninput=draw
+$('scope').onchange=draw
+$('setRates').onclick=ev=>{
+ if(!ev.target.matches('button'))return
+ for(let [i] of dimensions[dim()])$('rate'+i).value=ev.target.value
+ draw()
+}
+$('selectRoll').onchange=()=>{$('rollYear').value=$('selectRoll').value;draw()}
+$('selectSeat').innerHTML=$('seat').innerHTML
+$('selectSeat').onchange=()=>{$('seat').value=$('selectSeat').value;$('seat').onchange()}
+function preview(k){
+ $('selectSeat').value=k;$('selectRoll').value=$('rollYear').value
+ if(year!=16||!dim())return
+ const v=register[$('rollYear').value][k],a=$('src').value,b=$('dest').value,orig=seats[k][15],src=orig.find(x=>x[0]==a),dst=orig.find(x=>x[0]==b),{p,m,n,old}=rows[k]
+ for(const [i] of dimensions[dim()]){
+ let r=+$('rate'+i).value
+ $('val'+i).textContent=r+'%'
+ $('est'+i).textContent=fmt(Math.round(share(v,i)*v[0]))+' pemilih · '+(share(v,i)*100).toFixed(1)+'%'
+ }
+ $('impact').innerHTML=a==b?'Pilih dua parti berbeza.':!src||!dst?'Kedua-dua parti perlu bertanding di sini pada PRU15. Tiada undi dipindahkan.':'<strong>'+k+' '+seats[k].name+' · '+fmt(n)+' undi berpindah ('+rate(k).toFixed(2)+'% undi '+a+')</strong><br>'+a+' '+fmt(src[1])+' → '+fmt(src[1]-n)+' &nbsp; | &nbsp; '+b+' '+fmt(dst[1])+' → '+fmt(dst[1]+n)+'<br>Pemenang '+old+' → '+p+' · Majoriti '+fmt(orig[0][1]-orig[1][1])+' → '+fmt(m)
+}
+
+$('rollYear').onchange=draw
 function mode(y){
  $("rollYear").value=({14:2018,15:2022,16:2025})[y]
  year=y;$('heading').textContent=y==16?'Simulasi PRU16':'Keputusan PRU'+y
@@ -56,14 +112,16 @@ function draw(){
  rows={}
  for(const k of ids){
  let v=seats[k][sim?15:year].map(x=>x.slice()),old=v[0][0],from=v.find(x=>x[0]==a),to=v.find(x=>x[0]==b)
- if(sim&&from&&to&&a!=b){let n=Math.round(from[1]*r/100);from[1]-=n;to[1]+=n;moved+=n;eligible++}
+ let n=0
+ if(sim&&from&&to&&a!=b&&(!dim()||$('scope').selectedIndex||k==$('seat').value)){n=Math.round(from[1]*rate(k)/100+1e-9);from[1]-=n;to[1]+=n;moved+=n;eligible++}
  v.sort((x,y)=>y[1]-x[1])
  let m=v[0][1]-v[1][1],p=m?v[0][0]:'Seri'
- rows[k]={v,p,m,old};changed+=p!=old;tally[p]=(tally[p]||0)+1;base[old]=(base[old]||0)+1
+ rows[k]={v,p,m,old,n};changed+=p!=old;tally[p]=(tally[p]||0)+1;base[old]=(base[old]||0)+1
  $(k).setAttribute('fill',color(p))
  }
  $('amount').textContent=r+'%'
  $('explain').textContent=a==b?'Pilih dua parti berbeza.':r+'% undi '+a+' dalam PRU15 dipindahkan kepada '+b+' di '+eligible+' kawasan yang ditandingi kedua-duanya. Undi dibundarkan ke nombor bulat terdekat di setiap kawasan. Jumlah undi kekal. Ini senario andaian, bukan ramalan rasmi.'
+ if(sim&&dim())$('explain').textContent='Simulasi andaian di '+eligible+' kawasan yang ditandingi kedua-dua parti. SPR tidak menyatakan undi parti mengikut kategori dalam data ini. Model menganggap taburan undi parti asal sama dengan taburan pemilih berdaftar di setiap kawasan. Setiap kadar didarab dengan bahagian kumpulan, kemudian dijumlahkan dan didarab dengan undi parti asal PRU15. Bundar sekali setiap kerusi. Satu kaedah sahaja digunakan untuk mengelakkan pengiraan berganda. Jumlah undi sah kekal.'
  $('changes').textContent=fmt(moved)+' undi berpindah • '+changed+' keputusan berubah termasuk seri'
  let parts=Object.keys({...base,...tally}).sort((a,b)=>(tally[b]||0)-(tally[a]||0)),top=parts[0]
  $('summary').textContent=(sim?'Simulasi • ':'')+top+' mendahului dengan '+tally[top]+' kerusi'+(tally[top]>=112?' • Majoriti mudah':'')
@@ -76,9 +134,9 @@ function showSeat(){
  document.querySelector('.sel')?.classList.remove('sel');$(k).classList.add('sel')
  $('info').innerHTML=seats[k].state+' • <b>'+(year==16?old+' → ':'')+p+'</b><br><small>Majoriti '+fmt(m)+' undi · '+fmt(total)+' sah</small>'
  $('results').innerHTML=v.map(([party,n,name])=>'<div><b>'+dot(party)+'</b> &nbsp; '+fmt(n)+' · '+(100*n/total).toFixed(1)+'%<small>'+name+'</small></div>').join('')
- profile(k);$('detail').scrollTop=0
+ preview(k);profile(k);$('detail').scrollTop=0
 }
-function pick(k){$('seat').value=k;showSeat();$('detail').scrollIntoView({block:'nearest'})}
+function pick(k){$('seat').value=k;draw();$('detail').scrollIntoView({block:'nearest'})}
 function renderList(){
  let q=$('query').value.toLowerCase(),s=$('region').value
  let keys=ids.filter(k=>(!s||s==seats[k].state)&&(!$('flips').checked||rows[k].p!=rows[k].old)&&(k+' '+seats[k].name+' '+seats[k].state).toLowerCase().includes(q))
@@ -91,12 +149,12 @@ $('region').onchange=()=>{
  let s=$('region').value,keys=ids.filter(k=>!s||seats[k].state==s),boxes=keys.map(k=>$(k).getBBox()),x=Math.min(...boxes.map(b=>b.x)),y=Math.min(...boxes.map(b=>b.y)),w=Math.max(...boxes.map(b=>b.x+b.width))-x,h=Math.max(...boxes.map(b=>b.y+b.height))-y,p=Math.max(w,h)*.03
  $('map').setAttribute('viewBox',[x-p,y-p,w+p*2,h+p*2].join(' '));$('map').style.height=s?'350px':'auto'
  ids.forEach(k=>$(k).style.opacity=keys.includes(k)?1:.1)
- if(s){$('seat').value=keys[0];showSeat()}renderList()
+ if(s){$('seat').value=keys[0];draw()}renderList()
 }
 $('map').onclick=e=>{if(rows[e.target.id])pick(e.target.id)}
 $('map').onpointermove=e=>{let k=e.target.id,t=$('tip');t.hidden=!rows[k];if(rows[k]){t.textContent=k+' '+seats[k].name+' · '+rows[k].p;t.style.left=Math.min(innerWidth-t.offsetWidth-5,e.clientX+10)+'px';t.style.top=e.clientY-42+'px'}}
 $('map').onpointerleave=()=>$('tip').hidden=true
-$('seat').onchange=()=>{if($('region').value&&seats[$('seat').value].state!=$('region').value){$('region').value='';$('region').onchange()}showSeat()}
+$('seat').onchange=()=>{if($('region').value&&seats[$('seat').value].state!=$('region').value){$('region').value='';$('region').onchange()}draw()}
 for(let id of ['query','flips','order'])$(id).oninput=renderList
 for(let id of ['src','dest','pct'])$(id).oninput=draw
 mode(15);$('region').onchange()
